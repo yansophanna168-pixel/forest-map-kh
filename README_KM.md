@@ -1,32 +1,34 @@
-# FOREST MAP KH — Web App starter (iPhone)
+🌲 Forest Map KH — ផែនទីល្បាតព្រៃឈើ Offline (Avenza Maps Style PWA)
 
-## អ្វីដែលមានក្នុងកំណែដំបូង
-- ផែនទីធម្មតា និងផ្កាយរណប (ត្រូវការ Internet សម្រាប់ tiles)
-- ទទួលទីតាំង GPS
-- បន្ថែម waypoint
-- គូរពហុកោណ និងគណនាផ្ទៃដីប្រហែល
-- រក្សាទុក waypoint/polygon ក្នុង localStorage លើ browser
-- Import/Export GeoJSON
-- PWA shell cache សម្រាប់បើក app shell ក្រោយបានចូលប្រើម្តង
+កម្មវិធីផែនទីសម្រាប់ការងារល្បាត និងអភិរក្សព្រៃឈើ ដែលរចនាឡើងតាមលំនាំ Avenza Maps អាចដំណើរការ Offline (គ្មានអ៊ីនធឺណិត) នៅលើទូរស័ព្ទ iPhone និង Android ព្រមទាំងគាំទ្រប្រព័ន្ធកូអរដោនេ UTM Zone 48P និង WGS84 ដោយស្វ័យប្រវត្តិ។
 
-## ការកំណត់ Offline — សូមអាន
-កំណែ starter នេះ **មិនទាន់ទាញយក basemap tiles សម្រាប់ប្រើ Offline ទេ**។ វារក្សាទុក app shell និងទិន្នន័យដែលអ្នកបង្កើតក្នុងទូរស័ព្ទ។ ផែនទីផ្ទៃខាងក្រោយនៅតែត្រូវការ Internet។ ការប្រើ offline basemap ត្រូវបន្ថែម licensed tile provider / offline tile package និងការអនុញ្ញាតតាមលក្ខខណ្ឌរបស់អ្នកផ្តល់សេវា។ កុំ bulk-download ឬ cache tiles ប្រសិនបើអ្នកផ្តល់សេវាមិនអនុញ្ញាត។
+⸻
 
-## ដាក់ Online ដោយប្រើ iPhone
-1. បើក Safari ហើយចូល https://github.com
-2. បង្កើតគណនី ឬ Sign in។
-3. ចុច New repository។ ដាក់ឈ្មោះ `forest-map-kh` ហើយជ្រើស Public (សម្រាប់ GitHub Pages ឥតគិតថ្លៃ)។
-4. ចូល repository > Add file > Create new file។
-5. បង្កើត `index.html` ហើយ paste មាតិកា `index.html` ពី ZIP នេះ។
-6. ដូចគ្នា បង្កើត `manifest.webmanifest`, `sw.js`, `icon.svg` ហើយ paste មាតិកាតាមឯកសារនីមួយៗ។
-7. ចូល Settings > Pages > Build and deployment > Deploy from a branch។
-8. ជ្រើស Branch `main`, folder `/(root)` រួច Save។
-9. រង់ចាំ GitHub បង្ហាញ URL របស់ Pages។ បើក URL នោះក្នុង Safari។
-10. ចុច Share > Add to Home Screen > Add។
+📦 រចនាសម្ព័ន្ធឯកសារ (Files)
 
-## ចំណាំ iPhone
-- GPS ត្រូវការសិទ្ធិ Location និង HTTPS; GitHub Pages ផ្តល់ HTTPS។
-- កុំលុប Safari website data ប្រសិនបើមានទិន្នន័យ local ដែលមិនទាន់ Export។
-- កំណែនេះប្រើ Leaflet និង map tiles ពី OpenStreetMap/Esri។ ត្រូវគោរព attribution និងលក្ខខណ្ឌប្រើប្រាស់របស់ពួកគេ។
-- ការគណនាផ្ទៃដីនេះជាការប៉ាន់ស្មាន មិនមែនជាការវាស់វែងផ្លូវការឬ cadastral survey។
-- កុំប្រើទិន្នន័យនេះជាភស្តុតាងផ្លូវការដោយគ្មានការផ្ទៀងផ្ទាត់។
+•	index.html — កម្មវិធីផែនទីមេ (UI, ប្រព័ន្ធគណនា UTM 48P/WGS84, បោះទីតាំង, កត់ផ្លូវ, វាស់ផ្ទៃដី, បញ្ចូល/នាំចេញទិន្នន័យ)
+•	manifest.webmanifest — ឯកសារកំណត់ PWA សម្រាប់ដំឡើងលើអេក្រង់ទូរស័ព្ទ (Add to Home Screen)
+•	sw.js — Service Worker សម្រាប់រក្សាទុកកម្មវិធី និងផ្ទាំងផែនទីទុកប្រើពេលគ្មានសេវាអ៊ីនធឺណិត (Offline Cache)
+•	icon.svg — រូបតំណាងកម្មវិធី (App Icon)
+•	README_KM.md — សៀវភៅណែនាំប្រើប្រាស់ជាភាសាខ្មែរ
+•	README.md — Documentation (English)
+
+⸻
+
+🚀 របៀបដំឡើងប្រើប្រាស់លើ iPhone (Safari PWA)
+
+1.	បង្ហោះឯកសារទាំងអស់ទៅលើ GitHub Pages, Netlify, ឬ Vercel (តាមរយៈ HTTPS)។
+2.	បើកតំណភ្ជាប់ (URL) នៅលើកម្មវិធី Safari លើ iPhone របស់អ្នក។
+3.	ចុចប៊ូតុង Share (សញ្ញាព្រួញឡើងលើ) នៅខាងក្រោមអេក្រង់ -> ជ្រើសរើស Add to Home Screen (បន្ថែមទៅអេក្រង់ដើម)។
+4.	មុនពេលចូលព្រៃ សូមបើកកម្មវិធីពេលមានអ៊ីនធឺណិត ពង្រីកទៅតំបន់ល្បាត ហើយចុចប៊ូតុង 📥 (ទាញយកផែនទី Offline) ដើម្បីរក្សាទុកផ្ទាំងផែនទីទុកប្រើពេលគ្មានសេវា។
+
+⸻
+
+🛠️ មុខងារសំខាន់ៗ
+
+•	កូអរដោនេពីរប្រព័ន្ធផ្ទាល់: បង្ហាញ UTM Zone 48P (Easting/Northing) និង WGS84 (Lat/Lng) ព្រមទាំងប៊ូតុងចម្លងរហ័ស 📋។
+•	បោះទីតាំងគោលដៅ (📍 Waypoints): កត់ត្រាចំណុចបទល្មើសកាប់ឈើ ការទន្ទ្រានដីព្រៃ អន្ទាក់សត្វព្រៃ បង្គោលព្រំប្រទល់ ឬស្នាក់ការ។
+•	កត់ត្រាផ្លូវល្បាត (🥾 Track Recording): គូសផ្លូវដើរល្បាត និងគណនាចម្ងាយជាគីឡូម៉ែត្រ (km) ដោយស្វ័យប្រវត្តិ។
+•	វាស់ចម្ងាយ និងផ្ទៃដី (📐 Measure): ចុចលើផែនទីដើម្បីវាស់ប្រវែង (m/km) និងផ្ទៃដីជាហិកតា (ha)។
+•	បញ្ចូលផែនទីផ្ទាល់ខ្លួន (🗺️ Import): គាំទ្រឯកសារ GeoJSON, GPX, KML និងរូបភាពផែនទី PNG/JPG (កំណត់ព្រំប្រទល់ UTM 48P)។
+•	នាំចេញទិន្នន័យ (📂 Export): នាំចេញជា GPX (បើកក្នុង Avenza Maps បានភ្លាម), GeoJSON (QGIS/ArcGIS) និង CSV។
