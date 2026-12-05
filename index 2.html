@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="km">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#123b2d">
+  <meta name="description" content="FOREST MAP KH - GPS and field mapping">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <title>FOREST MAP KH</title>
+  <style>
+    :root{--green:#123b2d;--green2:#17633f;--paper:#f4f7f5;--line:#d9e2dc}
+    *{box-sizing:border-box} body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--paper);color:#19372a}
+    header{height:64px;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 15px;gap:8px}
+    .brand{font-weight:800;letter-spacing:.6px;font-size:17px}.sub{font-size:10px;color:#b9d8c8;margin-top:3px;letter-spacing:1px}
+    .pill{font-size:10px;background:#245b43;color:#c9f4d8;padding:7px 10px;border-radius:30px}
+    #map{height:calc(100dvh - 245px);min-height:330px;z-index:1}
+    .panel{padding:10px;background:#fff;box-shadow:0 -2px 12px #173b2a12;position:relative;z-index:2}
+    .row{display:flex;gap:8px;margin-bottom:8px}.row:last-child{margin-bottom:0}
+    button,.filelabel{border:1px solid var(--line);border-radius:10px;padding:11px 9px;background:#edf3ef;color:#214b36;font-weight:650;font-size:12px;flex:1;text-align:center;min-height:42px}
+    button.primary{background:var(--green2);border-color:var(--green2);color:white}
+    button:disabled{opacity:.55}
+    .status{font-size:11px;color:#64776b;text-align:center;padding:7px 4px 0}
+    #coords{font-size:11px;color:#405c4b;padding:4px 2px;text-align:center;overflow-wrap:anywhere}
+    input[type=file]{display:none}
+    .toast{position:fixed;top:72px;left:12px;right:12px;background:#173f2e;color:#fff;padding:12px;border-radius:10px;z-index:9999;display:none;font-size:13px}
+    @media(min-width:700px){#map{height:65vh}.panel{max-width:760px;margin:auto;border-radius:14px}.app{max-width:900px;margin:auto}}
+  </style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div><div class="brand">🌳 FOREST MAP KH</div><div class="sub">OFFLINE FIELD MAPPING</div></div>
+  <div class="pill" id="gpsState">GPS: មិនទាន់ភ្ជាប់</div>
+</header>
+<div id="map"></div>
+<section class="panel">
+  <div class="row">
+    <button id="topoBtn" class="primary">ផែនទីធម្មតា</button>
+    <button id="satBtn">ផ្កាយរណប</button>
+  </div>
+  <div class="row">
+    <button id="locBtn">◎ ទីតាំងខ្ញុំ</button>
+    <button id="pinBtn">＋ បន្ថែមចំណុច</button>
+    <button id="polyBtn">⌁ វាស់ផ្ទៃដី</button>
+  </div>
+  <div class="row">
+    <button id="exportBtn">⇩ Export GeoJSON</button>
+    <label class="filelabel" for="importFile">⇧ Import GeoJSON</label>
+    <input id="importFile" type="file" accept=".json,.geojson,application/geo+json,application/json">
+    <button id="clearBtn">លុបទិន្នន័យ</button>
+  </div>
+  <div id="coords">កូអរដោនេ៖ —</div>
+  <div class="status" id="status">ទិន្នន័យចំណុចត្រូវបានរក្សាទុកក្នុងទូរស័ព្ទនេះ។</div>
+</section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const toast = msg => { const t=$('toast'); t.textContent=msg; t.style.display='block'; setTimeout(()=>t.style.display='none',3200); };
+  const status = msg => $('status').textContent=msg;
+
+  const topo = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom:19, attribution:'© OpenStreetMap contributors'
+  });
+  const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom:19, attribution:'Tiles © Esri'
+  });
+  const map = L.map('map',{zoomControl:true,layers:[topo]}).setView([13.0,104.9],6);
+  let currentLayer='topo', markers=[], polygonPoints=[], polygonLine=null, measuring=false;
+  let saved = JSON.parse(localStorage.getItem('fmk_features') || '[]');
+
+  function persist(){ localStorage.setItem('fmk_features',JSON.stringify(saved)); }
+  function renderSaved(){
+    markers.forEach(m=>map.removeLayer(m)); markers=[];
+    saved.forEach((f,i)=>{
+      if(f.geometry?.type==='Point'){
+        const [lng,lat]=f.geometry.coordinates;
+        const m=L.marker([lat,lng]).addTo(map).bindPopup((f.properties?.name||'ចំណុច')+'<br>'+lat.toFixed(6)+', '+lng.toFixed(6));
+        markers.push(m);
+      } else if(f.geometry?.type==='Polygon'){
+        const ring=f.geometry.coordinates[0]||[];
+        const latlngs=ring.map(c=>[c[1],c[0]]);
+        const p=L.polygon(latlngs,{color:'#17633f'}).addTo(map).bindPopup('ផ្ទៃដី: '+areaM2(ring).toFixed(0)+' m²');
+        markers.push(p);
+      }
+    });
+    status('ចំណុច/តំបន់ដែលរក្សាទុក៖ '+saved.length);
+  }
+  function areaM2(ring){
+    if(ring.length<4)return 0;
+    const R=6378137, rad=x=>x*Math.PI/180; let sum=0;
+    for(let i=0;i<ring.length-1;i++){
+      const [lon1,lat1]=ring[i], [lon2,lat2]=ring[i+1];
+      sum += rad(lon2-lon1)*(2+Math.sin(rad(lat1))+Math.sin(rad(lat2)));
+    }
+    return Math.abs(sum*R*R/2);
+  }
+  function addPoint(latlng,name='Waypoint'){
+    saved.push({type:'Feature',properties:{name,created:new Date().toISOString()},geometry:{type:'Point',coordinates:[latlng.lng,latlng.lat]}});
+    persist(); renderSaved(); $('coords').textContent=`កូអរដោនេ៖ ${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}`;
+    toast('បានរក្សាទុកចំណុចក្នុងទូរស័ព្ទ');
+  }
+  $('topoBtn').onclick=()=>{if(currentLayer!=='topo'){map.removeLayer(satellite);topo.addTo(map);currentLayer='topo';} $('topoBtn').classList.add('primary');$('satBtn').classList.remove('primary');};
+  $('satBtn').onclick=()=>{if(currentLayer!=='sat'){map.removeLayer(topo);satellite.addTo(map);currentLayer='sat';} $('satBtn').classList.add('primary');$('topoBtn').classList.remove('primary');};
+  $('locBtn').onclick=()=>{
+    if(!navigator.geolocation){toast('Browser នេះមិនគាំទ្រ GPS');return;}
+    status('កំពុងស្វែងរកទីតាំង GPS…');
+    navigator.geolocation.getCurrentPosition(pos=>{
+      const {latitude,longitude,accuracy}=pos.coords;
+      map.setView([latitude,longitude],16);
+      $('gpsState').textContent='GPS: ភ្ជាប់';
+      $('coords').textContent=`កូអរដោនេ៖ ${latitude.toFixed(6)}, ${longitude.toFixed(6)} | ភាពត្រឹមត្រូវប្រហែល ${Math.round(accuracy)} m`;
+      status('បានទទួលទីតាំង GPS។ ភាពត្រឹមត្រូវអាស្រ័យលើឧបករណ៍ និងបរិស្ថាន។');
+    },err=>{toast('មិនអាចទទួល GPS បាន។ សូមអនុញ្ញាត Location និងប្រើ HTTPS។');status(err.message);},{enableHighAccuracy:true,timeout:15000,maximumAge:5000});
+  };
+  $('pinBtn').onclick=()=>{measuring=false;toast('ចុចលើផែនទី ដើម្បីបន្ថែមចំណុច');map.once('click',e=>addPoint(e.latlng));};
+  $('polyBtn').onclick=()=>{
+    if(!measuring){
+      measuring=true; polygonPoints=[];
+      if(polygonLine){map.removeLayer(polygonLine);polygonLine=null;}
+      toast('ចុចលើផែនទីយ៉ាងតិច 3 ចំណុច រួចចុចប៊ូតុងនេះម្ដងទៀតដើម្បីបញ្ចប់');
+      status('កំពុងកំណត់ព្រំដែនផ្ទៃដី…');
+    } else {
+      measuring=false;
+      if(polygonPoints.length>=3){
+        const ring=polygonPoints.map(p=>[p.lng,p.lat]);ring.push(ring[0]);
+        const m2=areaM2(ring);
+        saved.push({type:'Feature',properties:{name:'Measured area',area_m2:m2,created:new Date().toISOString()},geometry:{type:'Polygon',coordinates:[ring]}});
+        persist();renderSaved();toast('ផ្ទៃដីប្រហែល '+(m2/10000).toFixed(3)+' ហិកតា');
+      } else { toast('ត្រូវការយ៉ាងតិច 3 ចំណុច'); }
+      if(polygonLine){map.removeLayer(polygonLine);polygonLine=null;}
+      polygonPoints=[];
+    }
+  };
+  map.on('click',e=>{if(measuring){polygonPoints.push(e.latlng);if(polygonLine)map.removeLayer(polygonLine);polygonLine=L.polyline(polygonPoints,{color:'#e08b22'}).addTo(map);status('ចំនួនចំណុចព្រំដែន៖ '+polygonPoints.length);}});
+  $('exportBtn').onclick=()=>{
+    const data={type:'FeatureCollection',features:saved};
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/geo+json'});
+    const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='forest-map-kh.geojson';a.click();URL.revokeObjectURL(url);
+  };
+  $('importFile').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;
+    try{const obj=JSON.parse(await file.text());const fs=obj.type==='FeatureCollection'?obj.features:[obj];saved=saved.concat(fs.filter(f=>f.type==='Feature'));persist();renderSaved();toast('បាន Import '+fs.length+' feature');}
+    catch{toast('ឯកសារ GeoJSON មិនត្រឹមត្រូវ');}
+    e.target.value='';
+  };
+  $('clearBtn').onclick=()=>{if(confirm('តើអ្នកពិតជាចង់លុបទិន្នន័យទាំងអស់មែនទេ?')){saved=[];persist();renderSaved();toast('បានលុបទិន្នន័យ');}};
+  renderSaved();
+  if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
+</script>
+</body>
+</html>
