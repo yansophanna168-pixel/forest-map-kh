@@ -1,1 +1,879 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FOREST MAP KH • Field GIS AI 2027</title>
+    
+    <!-- Google Fonts: Kantumruy Pro & Orbitron for AI 2027 Look -->
+    <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@300;400;600;700&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Proj4js for Accurate UTM 48P <-> WGS84 Conversion -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
 
+    <style>
+        :root {
+            --bg-glass: rgba(11, 22, 18, 0.78);
+            --bg-glass-light: rgba(20, 42, 34, 0.65);
+            --accent-gold: #f5b942;
+            --accent-emerald: #10b981;
+            --accent-cyan: #06b6d4;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-glow: rgba(16, 185, 129, 0.4);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Kantumruy Pro', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #060d0a;
+            color: var(--text-main);
+        }
+
+        /* Map Container */
+        #map {
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* Crosshair Center Target (Avenza Style) */
+        .center-crosshair {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 500;
+            pointer-events: none;
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .center-crosshair::before, .center-crosshair::after {
+            content: '';
+            position: absolute;
+            background: rgba(245, 185, 66, 0.85);
+            box-shadow: 0 0 8px rgba(245, 185, 66, 0.8);
+        }
+        .center-crosshair::before { width: 2px; height: 100%; }
+        .center-crosshair::after { width: 100%; height: 2px; }
+        .crosshair-ring {
+            width: 18px;
+            height: 18px;
+            border: 2px solid var(--accent-cyan);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--accent-cyan);
+        }
+
+        /* Top AI HUD Bar */
+        .top-hud {
+            position: fixed;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--border-glow);
+            border-radius: 20px;
+            padding: 8px 14px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 0 15px rgba(16, 185, 129, 0.15);
+        }
+
+        .brand-box {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-logo {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--accent-gold);
+            box-shadow: 0 0 15px rgba(245, 185, 66, 0.5);
+            background: #0b1612;
+        }
+
+        .brand-title h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            font-weight: 900;
+            background: linear-gradient(90deg, #f5b942, #fff, #10b981);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px;
+        }
+
+        .ai-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 10px;
+            color: var(--accent-cyan);
+            background: rgba(6, 182, 212, 0.15);
+            border: 1px solid rgba(6, 182, 212, 0.4);
+            padding: 2px 7px;
+            border-radius: 99px;
+            margin-top: 2px;
+        }
+
+        .pulse-dot {
+            width: 6px;
+            height: 6px;
+            background: var(--accent-emerald);
+            border-radius: 50%;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+            70% { transform: scale(1.2); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+            100% { transform: scale(0.9); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+        }
+
+        /* Live UTM Coordinate Readout */
+        .coord-display {
+            text-align: right;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 12px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: 0.2s;
+        }
+        .coord-display:active { transform: scale(0.96); }
+        .coord-utm {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--accent-gold);
+            letter-spacing: 0.5px;
+        }
+        .coord-wgs {
+            font-size: 10px;
+            color: var(--text-muted);
+            font-family: monospace;
+        }
+
+        /* Right Floating Quick Controls */
+        .right-controls {
+            position: fixed;
+            right: 12px;
+            top: 88px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .fab-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 14px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(14px);
+            border: 1px solid var(--border-glow);
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+            transition: all 0.2s ease;
+        }
+        .fab-btn:hover, .fab-btn.active {
+            background: linear-gradient(135deg, var(--accent-emerald), #059669);
+            border-color: #fff;
+            transform: translateY(-2px);
+        }
+        .fab-btn.home-pin {
+            border-color: var(--accent-gold);
+            color: var(--accent-gold);
+        }
+
+        /* Bottom AI Dock Menu (2027 Style) */
+        .bottom-dock {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            width: calc(100% - 24px);
+            max-width: 520px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-glow);
+            border-radius: 24px;
+            padding: 8px 10px;
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 6px;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.7), 0 0 20px rgba(16, 185, 129, 0.2);
+        }
+
+        .dock-item {
+            background: transparent;
+            border: none;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 8px 4px;
+            border-radius: 16px;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        .dock-item span {
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .dock-item:hover, .dock-item.active {
+            color: #fff;
+            background: linear-gradient(180deg, rgba(16, 185, 129, 0.28), rgba(6, 182, 212, 0.15));
+            box-shadow: inset 0 0 10px rgba(16, 185, 129, 0.3);
+        }
+
+        .dock-item.active::after {
+            content: '';
+            position: absolute;
+            bottom: 3px;
+            width: 16px;
+            height: 3px;
+            border-radius: 99px;
+            background: var(--accent-gold);
+        }
+
+        /* Slide-up AI Drawer / Modal */
+        .ai-panel {
+            position: fixed;
+            bottom: 94px;
+            left: 50%;
+            transform: translateX(-50%) translateY(130%);
+            width: calc(100% - 24px);
+            max-width: 520px;
+            max-height: 60vh;
+            overflow-y: auto;
+            z-index: 999;
+            background: rgba(10, 20, 16, 0.92);
+            backdrop-filter: blur(22px);
+            border: 1px solid var(--accent-gold);
+            border-radius: 22px;
+            padding: 18px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .ai-panel.open {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .panel-header h3 {
+            font-size: 15px;
+            color: var(--accent-gold);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .input-group {
+            margin-bottom: 12px;
+        }
+        .input-group label {
+            display: block;
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+        .ai-input {
+            width: 100%;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            border-radius: 12px;
+            padding: 10px 12px;
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+        }
+        .ai-input:focus {
+            border-color: var(--accent-gold);
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 11px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #f5b942, #d97706);
+            color: #000;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-secondary {
+            padding: 8px 12px;
+            border-radius: 10px;
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid var(--accent-emerald);
+            color: #fff;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        /* Layer Cards */
+        .layer-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .layer-card {
+            padding: 12px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            cursor: pointer;
+            text-align: center;
+            font-size: 13px;
+        }
+        .layer-card.selected {
+            border-color: var(--accent-emerald);
+            background: rgba(16, 185, 129, 0.2);
+        }
+
+        /* Waypoint List */
+        .wp-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border-radius: 12px;
+            margin-bottom: 8px;
+            border-left: 3px solid var(--accent-gold);
+        }
+
+        /* Custom Leaflet Popup */
+        .leaflet-popup-content-wrapper {
+            background: rgba(11, 22, 18, 0.95);
+            color: #fff;
+            border: 1px solid var(--accent-gold);
+            border-radius: 14px;
+        }
+        .leaflet-popup-tip {
+            background: rgba(11, 22, 18, 0.95);
+        }
+
+        /* Toast Notification */
+        #toast {
+            position: fixed;
+            top: 82px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(16, 185, 129, 0.95);
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 99px;
+            font-size: 12px;
+            font-weight: 600;
+            z-index: 2000;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Top AI HUD Header -->
+    <header class="top-hud">
+        <div class="brand-box">
+            <!-- ដាក់ឈ្មោះរូបភាព Logo របស់អ្នកនៅទីនេះ -->
+            <img src="logo.png" alt="Forest Map KH Logo" class="brand-logo" onerror="this.src='https://cdn-icons-png.flaticon.com/512/854/854878.png'">
+            <div class="brand-title">
+                <h1>FOREST MAP KH</h1>
+                <div class="ai-badge">
+                    <span class="pulse-dot"></span>
+                    <span>FIELD GIS • AI 2027</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="coord-display" onclick="copyCenterCoords()" title="ចុចដើម្បីចម្លងកូអរដោនេ">
+            <div class="coord-utm" id="hud-utm">48P 495742 1521988</div>
+            <div class="coord-wgs" id="hud-wgs">13.76765°N, 104.96061°E</div>
+        </div>
+    </header>
+
+    <!-- Center Crosshair (Avenza Style) -->
+    <div class="center-crosshair">
+        <div class="crosshair-ring"></div>
+    </div>
+
+    <!-- Right Quick Action Buttons -->
+    <div class="right-controls">
+        <button class="fab-btn home-pin" onclick="flyToBaseLocation()" title="ត្រឡប់ទៅទីតាំងគោល (48P 495742 1521988)">
+            <i data-lucide="flag"></i>
+        </button>
+        <button class="fab-btn" id="gps-btn" onclick="locateUserGPS()" title="ទីតាំង GPS បច្ចុប្បន្ន">
+            <i data-lucide="crosshair"></i>
+        </button>
+        <button class="fab-btn" id="track-btn" onclick="toggleRecordingTrack()" title="កត់ត្រាផ្លូវល្បាត (Record Track)">
+            <i data-lucide="route"></i>
+        </button>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast">បានចម្លងកូអរដោនេ!</div>
+
+    <!-- Map Canvas -->
+    <div id="map"></div>
+
+    <!-- Slide-up AI Drawer Panel -->
+    <div class="ai-panel" id="ai-panel">
+        <div class="panel-header">
+            <h3 id="panel-title"><i data-lucide="sparkles"></i> ម៉ឺនុយឧបករណ៍</h3>
+            <button onclick="closePanel()" style="background:none; border:none; color:#94a3b8; cursor:pointer;">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <div id="panel-content"></div>
+    </div>
+
+    <!-- Bottom Futuristic 2027 Dock Menu -->
+    <nav class="bottom-dock">
+        <button class="dock-item active" onclick="closePanel(); setActiveDock(this)">
+            <i data-lucide="map"></i>
+            <span>ផែនទី</span>
+        </button>
+        <button class="dock-item" onclick="openTool('waypoint', this)">
+            <i data-lucide="map-pin-plus"></i>
+            <span>បោះបង្គោល</span>
+        </button>
+        <button class="dock-item" onclick="openTool('measure', this)">
+            <i data-lucide="ruler"></i>
+            <span>វាស់ចម្ងាយ</span>
+        </button>
+        <button class="dock-item" onclick="openTool('layers', this)">
+            <i data-lucide="layers"></i>
+            <span>ស្រទាប់ផែនទី</span>
+        </button>
+        <button class="dock-item" onclick="openTool('ai-search', this)">
+            <i data-lucide="cpu"></i>
+            <span>AI កូអរដោនេ</span>
+        </button>
+    </nav>
+
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // 1. Define UTM Zone 48N/48P (WGS 84 / UTM zone 48N - EPSG:32648)
+        proj4.defs("EPSG:32648", "+proj=utm +zone=48 +datum=WGS84 +units=m +no_defs");
+
+        // User's Exact Base Coordinates: 48P 495742 1521988
+        const baseEasting = 495742;
+        const baseNorthing = 1521988;
+        const [baseLng, baseLat] = proj4("EPSG:32648", "EPSG:4326", [baseEasting, baseNorthing]);
+
+        // 2. Initialize Leaflet Map
+        const map = L.map('map', {
+            zoomControl: false,
+            attributionControl: false
+        }).setView([baseLat, baseLng], 15);
+
+        // Map Layers (Satellite & Topo)
+        const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19
+        }).addTo(map);
+
+        const hybridLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 19
+        }).addTo(map);
+
+        const topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+            maxZoom: 17
+        });
+
+        const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19
+        });
+
+        // 3. Add Permanent Glowing Marker for User's Exact Location
+        const customBaseIcon = L.divIcon({
+            className: 'custom-base-marker',
+            html: `<div style="
+                width: 26px; height: 26px;
+                background: radial-gradient(circle, #f5b942 30%, #ef4444 90%);
+                border: 3px solid #fff;
+                border-radius: 50%;
+                box-shadow: 0 0 20px #f5b942, 0 0 40px #ef4444;
+            "></div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+        });
+
+        const baseMarker = L.marker([baseLat, baseLng], { icon: customBaseIcon }).addTo(map);
+        baseMarker.bindPopup(`
+            <div style="text-align:center; padding:4px;">
+                <b style="color:#f5b942; font-size:14px;">📍 ទីតាំងគោលរបស់ខ្ញុំ</b><br>
+                <span style="font-family:Orbitron; font-size:12px; color:#10b981;">48P ${baseEasting} ${baseNorthing}</span><br>
+                <small style="color:#cbd5e1;">Lat: ${baseLat.toFixed(6)}, Lng: ${baseLng.toFixed(6)}</small>
+            </div>
+        `).openPopup();
+
+        // Storage for Waypoints & Measure
+        let savedWaypoints = JSON.parse(localStorage.getItem('forest_waypoints') || '[]');
+        let waypointMarkers = L.layerGroup().addTo(map);
+        let measurePoints = [];
+        let measureLine = null;
+        let isMeasuring = false;
+        let isRecording = false;
+        let trackPoints = [];
+        let trackLine = L.polyline([], { color: '#06b6d4', weight: 4 }).addTo(map);
+        let watchId = null;
+
+        renderSavedWaypoints();
+
+        // 4. Update HUD Coordinates Live on Map Move
+        function updateHUD() {
+            const center = map.getCenter();
+            const [easting, northing] = proj4("EPSG:4326", "EPSG:32648", [center.lng, center.lat]);
+            document.getElementById('hud-utm').innerText = `48P ${Math.round(easting)} ${Math.round(northing)}`;
+            document.getElementById('hud-wgs').innerText = `${center.lat.toFixed(5)}°N, ${center.lng.toFixed(5)}°E`;
+        }
+        map.on('move', updateHUD);
+        updateHUD();
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.opacity = '1';
+            setTimeout(() => t.style.opacity = '0', 2500);
+        }
+
+        function copyCenterCoords() {
+            const text = document.getElementById('hud-utm').innerText;
+            navigator.clipboard.writeText(text);
+            showToast(`បានចម្លង៖ ${text}`);
+        }
+
+        function flyToBaseLocation() {
+            map.flyTo([baseLat, baseLng], 16, { duration: 1.5 });
+            baseMarker.openPopup();
+            showToast("ត្រឡប់ទៅទីតាំង 48P 495742 1521988");
+        }
+
+        // 5. GPS Tracking
+        function locateUserGPS() {
+            if (!navigator.geolocation) {
+                showToast("ឧបករណ៍មិនគាំទ្រ GPS ទេ");
+                return;
+            }
+            showToast("កំពុងស្វែងរកផ្កាយរណប GPS...");
+            navigator.geolocation.getCurrentPosition(pos => {
+                const { latitude, longitude } = pos.coords;
+                map.flyTo([latitude, longitude], 17);
+                L.circleMarker([latitude, longitude], {
+                    radius: 8, color: '#fff', fillColor: '#06b6d4', fillOpacity: 1
+                }).addTo(map).bindPopup("ទីតាំង GPS បច្ចុប្បន្នរបស់អ្នក").openPopup();
+            }, () => {
+                showToast("សូមបើក Location (GPS) លើទូរស័ព្ទ");
+            }, { enableHighAccuracy: true });
+        }
+
+        function toggleRecordingTrack() {
+            const btn = document.getElementById('track-btn');
+            if (!isRecording) {
+                isRecording = true;
+                btn.classList.add('active');
+                trackPoints = [];
+                showToast("ចាប់ផ្តើមកត់ត្រាផ្លូវល្បាត...");
+                watchId = navigator.geolocation.watchPosition(pos => {
+                    const pt = [pos.coords.latitude, pos.coords.longitude];
+                    trackPoints.push(pt);
+                    trackLine.setLatLngs(trackPoints);
+                }, null, { enableHighAccuracy: true });
+            } else {
+                isRecording = false;
+                btn.classList.remove('active');
+                if (watchId) navigator.geolocation.clearWatch(watchId);
+                showToast(`បានបញ្ឈប់ការកត់ត្រា (${trackPoints.length} ចំណុច)`);
+            }
+        }
+
+        // 6. Dock Menu & Tool Panels
+        function setActiveDock(el) {
+            document.querySelectorAll('.dock-item').forEach(i => i.classList.remove('active'));
+            if (el) el.classList.add('active');
+        }
+
+        function closePanel() {
+            document.getElementById('ai-panel').classList.remove('open');
+            isMeasuring = false;
+        }
+
+        function openTool(tool, btnEl) {
+            setActiveDock(btnEl);
+            const panel = document.getElementById('ai-panel');
+            const title = document.getElementById('panel-title');
+            const content = document.getElementById('panel-content');
+            isMeasuring = false;
+
+            if (tool === 'waypoint') {
+                const c = map.getCenter();
+                const [e, n] = proj4("EPSG:4326", "EPSG:32648", [c.lng, c.lat]);
+                title.innerHTML = `<i data-lucide="map-pin-plus"></i> កត់ត្រាចំណុច / បោះបង្គោល`;
+                content.innerHTML = `
+                    <div class="input-group">
+                        <label>ឈ្មោះចំណុច (ឧ. បង្គោលព្រំប្រទល់, ស្នាក់ការ)</label>
+                        <input type="text" id="wp-name" class="ai-input" placeholder="បញ្ចូលឈ្មោះទីតាំង...">
+                    </div>
+                    <div class="input-group">
+                        <label>កូអរដោនេត្រង់ចំណុចកណ្តាល (UTM 48P)</label>
+                        <input type="text" class="ai-input" value="48P ${Math.round(e)} ${Math.round(n)}" readonly>
+                    </div>
+                    <button class="btn-primary" onclick="saveCurrentWaypoint()">
+                        <i data-lucide="save"></i> រក្សាទុកចំណុចនេះ
+                    </button>
+                    <div style="margin-top:14px;">
+                        <label style="font-size:12px; color:#94a3b8;">បញ្ជីចំណុចដែលបានរក្សាទុក (${savedWaypoints.length})</label>
+                        <div id="wp-list" style="margin-top:8px;"></div>
+                    </div>
+                `;
+                renderWaypointListHTML();
+            } 
+            else if (tool === 'measure') {
+                isMeasuring = true;
+                measurePoints = [];
+                if (measureLine) map.removeLayer(measureLine);
+                title.innerHTML = `<i data-lucide="ruler"></i> ឧបករណ៍វាស់ចម្ងាយ AI`;
+                content.innerHTML = `
+                    <p style="font-size:13px; color:#cbd5e1; margin-bottom:10px;">
+                        សូមចុចលើផែនទីដើម្បីគូសបន្ទាត់វាស់ចម្ងាយពីចំណុចមួយទៅចំណុចមួយ។
+                    </p>
+                    <div style="background:rgba(0,0,0,0.4); padding:12px; border-radius:12px; text-align:center; margin-bottom:10px;">
+                        <span style="font-size:12px; color:#94a3b8;">ចម្ងាយសរុប៖</span>
+                        <div id="measure-result" style="font-family:Orbitron; font-size:20px; color:#f5b942; font-weight:bold;">0 ម៉ែត្រ</div>
+                    </div>
+                    <button class="btn-secondary" style="width:100%;" onclick="resetMeasure()">សម្អាតការវាស់វែង</button>
+                `;
+            } 
+            else if (tool === 'layers') {
+                title.innerHTML = `<i data-lucide="layers"></i> ជ្រើសរើសស្រទាប់ផែនទី & KML`;
+                content.innerHTML = `
+                    <div class="layer-grid">
+                        <div class="layer-card selected" onclick="switchBaseMap('sat', this)">🛰️ ផ្កាយរណប (Satellite)</div>
+                        <div class="layer-card" onclick="switchBaseMap('topo', this)">⛰️ ភូមិសាស្ត្រ (Topo)</div>
+                        <div class="layer-card" onclick="switchBaseMap('osm', this)">🗺️ ផែនទីផ្លូវ (Street)</div>
+                        <div class="layer-card" onclick="document.getElementById('geojson-file').click()">📂 បញ្ចូល GeoJSON</div>
+                    </div>
+                    <input type="file" id="geojson-file" accept=".geojson,.json" style="display:none" onchange="importGeoJSON(event)">
+                    <div style="margin-top:12px;">
+                        <button class="btn-primary" onclick="exportAllGeoJSON()">
+                            <i data-lucide="download"></i> ទាញយកទិន្នន័យ (Export GeoJSON)
+                        </button>
+                    </div>
+                `;
+            } 
+            else if (tool === 'ai-search') {
+                title.innerHTML = `<i data-lucide="cpu"></i> AI ស្វែងរកកូអរដោនេ UTM 48P`;
+                content.innerHTML = `
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:8px;" class="input-group">
+                        <div>
+                            <label>Easting (X - 6 ខ្ទង់)</label>
+                            <input type="number" id="search-e" class="ai-input" value="495742">
+                        </div>
+                        <div>
+                            <label>Northing (Y - 7 ខ្ទង់)</label>
+                            <input type="number" id="search-n" class="ai-input" value="1521988">
+                        </div>
+                    </div>
+                    <button class="btn-primary" onclick="goToUTM()">
+                        <i data-lucide="navigation"></i> ហោះទៅកាន់ទីតាំងនេះភ្លាម
+                    </button>
+                `;
+            }
+
+            panel.classList.add('open');
+            lucide.createIcons();
+        }
+
+        // Waypoint Functions
+        function saveCurrentWaypoint() {
+            const name = document.getElementById('wp-name').value.trim() || `ចំណុចទី ${savedWaypoints.length + 1}`;
+            const c = map.getCenter();
+            const [e, n] = proj4("EPSG:4326", "EPSG:32648", [c.lng, c.lat]);
+            
+            const wp = {
+                id: Date.now(),
+                name,
+                lat: c.lat,
+                lng: c.lng,
+                utm: `48P ${Math.round(e)} ${Math.round(n)}`
+            };
+            savedWaypoints.push(wp);
+            localStorage.setItem('forest_waypoints', JSON.stringify(savedWaypoints));
+            renderSavedWaypoints();
+            renderWaypointListHTML();
+            showToast(`បានរក្សាទុក "${name}"`);
+        }
+
+        function renderSavedWaypoints() {
+            waypointMarkers.clearLayers();
+            savedWaypoints.forEach(wp => {
+                L.marker([wp.lat, wp.lng]).addTo(waypointMarkers)
+                 .bindPopup(`<b>📌 ${wp.name}</b><br><small>${wp.utm}</small>`);
+            });
+        }
+
+        function renderWaypointListHTML() {
+            const listEl = document.getElementById('wp-list');
+            if (!listEl) return;
+            listEl.innerHTML = savedWaypoints.map(wp => `
+                <div class="wp-item">
+                    <div onclick="map.flyTo([${wp.lat}, ${wp.lng}], 16)" style="cursor:pointer;">
+                        <div style="font-size:13px; font-weight:600;">${wp.name}</div>
+                        <div style="font-size:11px; color:#10b981; font-family:Orbitron;">${wp.utm}</div>
+                    </div>
+                    <button onclick="deleteWaypoint(${wp.id})" style="background:none; border:none; color:#ef4444; cursor:pointer;">លុប</button>
+                </div>
+            `).join('');
+        }
+
+        function deleteWaypoint(id) {
+            savedWaypoints = savedWaypoints.filter(w => w.id !== id);
+            localStorage.setItem('forest_waypoints', JSON.stringify(savedWaypoints));
+            renderSavedWaypoints();
+            renderWaypointListHTML();
+        }
+
+        // Measure Tool Click Handler
+        map.on('click', function(e) {
+            if (!isMeasuring) return;
+            measurePoints.push(e.latlng);
+            if (measureLine) map.removeLayer(measureLine);
+            measureLine = L.polyline(measurePoints, { color: '#f5b942', weight: 4, dashArray: '6, 6' }).addTo(map);
+            
+            let totalDist = 0;
+            for (let i = 1; i < measurePoints.length; i++) {
+                totalDist += measurePoints[i - 1].distanceTo(measurePoints[i]);
+            }
+            const resEl = document.getElementById('measure-result');
+            if (resEl) {
+                resEl.innerText = totalDist >= 1000 
+                    ? `${(totalDist / 1000).toFixed(2)} គីឡូម៉ែត្រ` 
+                    : `${Math.round(totalDist)} ម៉ែត្រ`;
+            }
+        });
+
+        function resetMeasure() {
+            measurePoints = [];
+            if (measureLine) map.removeLayer(measureLine);
+            const resEl = document.getElementById('measure-result');
+            if (resEl) resEl.innerText = "0 ម៉ែត្រ";
+        }
+
+        // Switch Basemap
+        function switchBaseMap(type, el) {
+            document.querySelectorAll('.layer-card').forEach(c => c.classList.remove('selected'));
+            el.classList.add('selected');
+            map.removeLayer(satelliteLayer);
+            map.removeLayer(hybridLabels);
+            map.removeLayer(topoLayer);
+            map.removeLayer(osmLayer);
+
+            if (type === 'sat') { satelliteLayer.addTo(map); hybridLabels.addTo(map); }
+            if (type === 'topo') topoLayer.addTo(map);
+            if (type === 'osm') osmLayer.addTo(map);
+        }
+
+        // Go to UTM Coordinate
+        function goToUTM() {
+            const e = parseFloat(document.getElementById('search-e').value);
+            const n = parseFloat(document.getElementById('search-n').value);
+            if (isNaN(e) || isNaN(n)) return;
+            const [lng, lat] = proj4("EPSG:32648", "EPSG:4326", [e, n]);
+            map.flyTo([lat, lng], 16);
+            L.marker([lat, lng]).addTo(map).bindPopup(`<b>🎯 គោលដៅ UTM</b><br>48P ${e} ${n}`).openPopup();
+            closePanel();
+        }
+
+        // Import & Export GeoJSON
+        function importGeoJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = JSON.parse(e.target.result);
+                const layer = L.geoJSON(data, { style: { color: '#10b981', weight: 3 } }).addTo(map);
+                map.fitBounds(layer.getBounds());
+                showToast("បានបញ្ចូលស្រទាប់ផែនទីជោគជ័យ!");
+                closePanel();
+            };
+            reader.readAsText(file);
+        }
+
+        function exportAllGeoJSON() {
+            const features = [
+                {
+                    type: "Feature",
+                    properties: { name: "Base Location", utm: "48P 495742 1521988" },
+                    geometry: { type: "Point", coordinates: [baseLng, baseLat] }
+                },
+                ...savedWaypoints.map(wp => ({
+                    type: "Feature",
+                    properties: { name: wp.name, utm: wp.utm },
+                    geometry: { type: "Point", coordinates: [wp.lng, wp.lat] }
+                }))
+            ];
+            const blob = new Blob([JSON.stringify({ type: "FeatureCollection", features }, null, 2)], { type: "application/json" });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = "ForestMapKH_Data.geojson";
+            a.click();
+        }
+    </script>
+</body>
+</html>
